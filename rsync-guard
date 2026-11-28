@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# rsync-guard — refuses `rsync --delete` into / or a top-level system directory.
+#
+# Installed in front of the real rsync with dpkg-divert (see README), so EVERY caller is
+# covered: your scripts, cron, deploy tools, and `rsync --server` started over ssh on the
+# receiving machine. Anything that is not a delete into a protected path is exec'd
+# unchanged; overhead is one bash startup.
+#
+# Why: `rsync -a --delete "$SRC/site/" "$DST/"` with an empty $DST is `rsync --delete ... /`.
+# rsync will happily make / look like your site directory.
+set -u
+
+REAL="${RSYNC_GUARD_REAL:-/usr/bin/rsync.real}"
+LOG="${RSYNC_GUARD_LOG:-/var/log/rsync-guard.log}"
+
+PROTECTED=" / /bin /boot /dev /etc /home /lib /lib64 /opt /proc /root /run /sbin /srv /sys /tmp /usr /var /var/lib /var/log /var/spool /var/www "
+
+deletes=0
+for a in "$@"; do
+  case "$a" in
+    --del|--delete|--delete-*|--remove-source-files) deletes=1 ;;
+    --sender) deletes=0; break ;;          # the sending side of --server never deletes
+  esac
+done
+
+if [ "$deletes" = 1 ] && [ "$#" -gt 0 ]; then
+  dest="${!#}"                              # rsync's destination is the last argument
+  path="$dest"; remote=0
+  case "$dest" in
+    *::*) path="${dest#*::}"; path="${path#*/}"; path="/$path" ;;  # host::module/path (daemon)
+    [!/]*:*) path="${dest#*:}"; remote=1 ;;                        # host:path (ssh)
+  esac
+  case "$path" in
+    /*) ;;
+    "") path="/" ;;                                # "" or "host:" (= remote home): treat as worst case
+    *) if [ "$remote" = 1 ]; then path="~/$path"   # relative to the REMOTE home: not ours to resolve
+       else path="$(pwd -P)/$path"; fi ;;           # relative to our cwd
+  esac
+  # normalise: duplicate slashes, /./ segments, trailing /. and trailing slashes
+  path="$(printf '%s/' "$path" | sed -e 's#//*#/#g' -e ':a' -e 's#/\./#/#g' -e 'ta')"
+  while [ "${#path}" -gt 1 ] && [ "${path%/}" != "$path" ]; do path="${path%/}"; done
+
+  if [ "${PROTECTED#* $path }" != "$PROTECTED" ]; then
+    echo "rsync-guard: REFUSED: --delete into '$dest' (resolves to '$path', a system directory)." >&2
+    echo "rsync-guard: use a full, non-empty destination path. Did a variable expand to nothing?" >&2
+    { printf '%s pid=%s ppid=%s cwd=%s :: rsync' "$(date '+%F %T')" "$$" "$PPID" "$(pwd)"; printf ' %q' "$@"; echo; } >> "$LOG" 2>/dev/null
+    exit 23
+  fi
+fi
+
+exec "$REAL" "$@"
