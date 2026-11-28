@@ -1,5 +1,7 @@
 # rsync-guard
 
+[![test](https://github.com/abeitnl/rsync-guard/actions/workflows/test.yml/badge.svg)](https://github.com/abeitnl/rsync-guard/actions/workflows/test.yml) ![license: MIT](https://img.shields.io/badge/license-MIT-blue)
+
 A small wrapper that stops `rsync --delete` from wiping `/` or a top-level system
 directory. It sits in front of the real rsync with `dpkg-divert`, so every caller goes
 through it: your scripts, cron, deploy tools, and the `rsync --server` that ssh starts on
