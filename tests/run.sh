@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016  # test descriptions show a literal "$D" on purpose
 # Runs rsync-guard against a stub "real rsync" that only records that it was called.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -30,14 +31,16 @@ expect passed  '--delete into a real target'            -- -a --delete src/ /var
 expect passed  'remote real target'                     -- -az --delete src/ web1:/srv/app/releases/42/
 expect passed  'no --delete into / is fine'             -- -a src/etc/hosts /etc/
 expect passed  'plain copy'                             -- -av a b
-mkdir -p "$tmp/site"; cd "$tmp/site"
+mkdir -p "$tmp/site"; cd "$tmp/site" || exit 1
 expect passed  'relative "." inside a project dir'      -- -a --delete ../src/ .
 expect passed  'relative "public/" inside a project dir' -- -a --delete ../src/ public/
 expect passed  'remote relative web1:public/'           -- -az --delete ../src/ web1:public/
-cd /
+cd / || exit 1
 expect refused 'relative "." while cwd is /'            -- -a --delete /tmp/src/ .
 expect refused 'relative "var" while cwd is /'          -- -a --delete /tmp/src/ var
 expect refused 'trailing dot /var/.'                    -- -a --delete src/ /var/.
+expect passed  'glob chars are literal: /v?r'           -- -a --delete src/ '/v?r'
+expect passed  'glob chars are literal: /*'             -- -a --delete src/ '/*'
 
 echo; echo "$pass passed, $fail failed"
 [ "$fail" = 0 ]

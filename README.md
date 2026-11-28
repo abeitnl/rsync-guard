@@ -69,7 +69,7 @@ sudo rm /usr/bin/rsync && sudo dpkg-divert --local --rename --remove /usr/bin/rs
 ## Tests
 
 ```bash
-bash tests/run.sh      # 19 cases against a stub rsync
+bash tests/run.sh      # 21 cases against a stub rsync
 ```
 
 ## Limits

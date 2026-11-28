@@ -33,14 +33,15 @@ if [ "$deletes" = 1 ] && [ "$#" -gt 0 ]; then
   case "$path" in
     /*) ;;
     "") path="/" ;;                                # "" or "host:" (= remote home): treat as worst case
-    *) if [ "$remote" = 1 ]; then path="~/$path"   # relative to the REMOTE home: not ours to resolve
+    *) if [ "$remote" = 1 ]; then path="remote-home/$path"  # relative to the REMOTE home: never a system dir
        else path="$(pwd -P)/$path"; fi ;;           # relative to our cwd
   esac
   # normalise: duplicate slashes, /./ segments, trailing /. and trailing slashes
   path="$(printf '%s/' "$path" | sed -e 's#//*#/#g' -e ':a' -e 's#/\./#/#g' -e 'ta')"
   while [ "${#path}" -gt 1 ] && [ "${path%/}" != "$path" ]; do path="${path%/}"; done
 
-  if [ "${PROTECTED#* $path }" != "$PROTECTED" ]; then
+  case "$PROTECTED" in *" $path "*) protected=1 ;; *) protected=0 ;; esac   # literal match, no globbing
+  if [ "$protected" = 1 ]; then
     echo "rsync-guard: REFUSED: --delete into '$dest' (resolves to '$path', a system directory)." >&2
     echo "rsync-guard: use a full, non-empty destination path. Did a variable expand to nothing?" >&2
     { printf '%s pid=%s ppid=%s cwd=%s :: rsync' "$(date '+%F %T')" "$$" "$PPID" "$(pwd)"; printf ' %q' "$@"; echo; } >> "$LOG" 2>/dev/null
